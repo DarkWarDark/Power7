@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Power7.Models;
+using Power7.Web.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
