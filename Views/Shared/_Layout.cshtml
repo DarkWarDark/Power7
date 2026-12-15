@@ -22,6 +22,12 @@
 
                 <div class="collapse navbar-collapse" id="mainNavbar">
                     <ul class="navbar-nav align-items-sm-center gap-1">
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link" asp-controller="Cart" asp-action="Index">🛒 Cart</a>
+                            </li>
+                        }
                         <!-- 2. Catalogue (în locul lui Home) -->
                         <li class="nav-item">
                             <a class="nav-link text-dark fw-medium" asp-controller="Catalog" asp-action="Index">
@@ -51,7 +57,7 @@
                                 <ul class="dropdown-menu">
                                     <li>
                                         <span class="dropdown-item-text small text-muted">
-                                            Conectat ca <strong>@User.Identity.Name</strong>
+                                            Logged in as <strong>@User.Identity.Name</strong>
                                         </span>
                                     </li>
                                     <li><hr class="dropdown-divider" /></li>
