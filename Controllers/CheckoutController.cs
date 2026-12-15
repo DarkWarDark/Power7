@@ -33,7 +33,7 @@ namespace Power7.Controllers
 
             if (!cartItems.Any())
             {
-                TempData["Error"] = "Coșul este gol.";
+                TempData["Error"] = "The cart is empty";
                 return RedirectToAction("Index", "Cart");
             }
 
@@ -47,11 +47,11 @@ namespace Power7.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateOrderAndPay(
-    int? selectedAddressId,
-    string? newFullName,
-    string? newDetails,
-    string? newCity,
-    int deliveryMethodId)
+            int? selectedAddressId,
+            string? newFullName,
+            string? newDetails,
+            string? newCity,
+            int deliveryMethodId)
         {
             var userIdInt = GetUserIdInt();
             var userIdStr = GetUserIdString();
@@ -83,14 +83,14 @@ namespace Power7.Controllers
             {
                 var existingAddr = await _context.Addresses
                     .FirstOrDefaultAsync(a => a.Id == selectedAddressId.Value && a.UserId == userIdInt);
-                if (existingAddr == null) return BadRequest("Adresă invalidă.");
+                if (existingAddr == null) return BadRequest("Invalid address");
                 finalAddressId = existingAddr.Id;
             }
             else
             {
                 if (string.IsNullOrWhiteSpace(newFullName) || string.IsNullOrWhiteSpace(newDetails) || string.IsNullOrWhiteSpace(newCity))
                 {
-                    TempData["Error"] = "Selectează o adresă existentă sau completează o adresă nouă.";
+                    TempData["Error"] = "Select an already existing address or complete with a new address";
                     return RedirectToAction(nameof(Index));
                 }
 
@@ -184,7 +184,6 @@ namespace Power7.Controllers
             return Redirect(session.Url);
         }
 
-        // GET: /Checkout/Success?orderId=5 (Doar afișează numărul comenzii; nu marchează Paid!)
         // GET: /Checkout/Success?orderId=5
         public async Task<IActionResult> Success(int orderId)
         {
@@ -197,7 +196,6 @@ namespace Power7.Controllers
 
             if (order == null) return NotFound();
 
-            // Ask Stripe directly whether this order's session was paid
             if (order.PaymentStatus != "Paid" && !string.IsNullOrEmpty(order.StripeSessionId))
             {
                 var session = await new SessionService().GetAsync(order.StripeSessionId);
@@ -217,7 +215,7 @@ namespace Power7.Controllers
                     }
                     else
                     {
-                        order.OrderStatus = "StockIssue"; // paid but stock ran out
+                        order.OrderStatus = "StockIssue";
                     }
 
                     order.PaymentStatus = "Paid";
@@ -242,7 +240,11 @@ namespace Power7.Controllers
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userIdInt);
 
             if (order == null) return NotFound();
-            if (order.PaymentStatus != "Paid") { order.OrderStatus = "Cancelled"; await _context.SaveChangesAsync(); }
+            if (order.PaymentStatus != "Paid")
+            {
+                order.OrderStatus = "Cancelled";
+                await _context.SaveChangesAsync();
+            }
             return View(order);
         }
     }

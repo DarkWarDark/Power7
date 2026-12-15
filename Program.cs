@@ -12,6 +12,8 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddDbContext<Power7Context>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Power7Db")));
 
+builder.Services.AddScoped<Power7.Services.EmailService>();
+
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {

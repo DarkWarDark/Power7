@@ -21,7 +21,7 @@ namespace Power7.Controllers
             return User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
         }
 
-        // GET: /Cart
+        // get /cart
         public async Task<IActionResult> Index()
         {
             var userId = GetCurrentUserId();
@@ -37,14 +37,14 @@ namespace Power7.Controllers
             return View(cartItems);
         }
 
-        // POST: /Cart/Add
+        // post cart/add
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Add(int productId, int quantity = 1)
         {
             if (quantity < 1)
             {
-                TempData["Error"] = "Cantitatea trebuie să fie cel puțin 1.";
+                TempData["Error"] = "The quantity must be at least 1";
                 return RedirectToAction("Index", "Catalog");
             }
 
@@ -62,7 +62,7 @@ namespace Power7.Controllers
 
             if (newQuantity > product.Stock)
             {
-                TempData["Error"] = $"Stoc insuficient pentru {product.Name}. Disponibil: {product.Stock} buc.";
+                TempData["Error"] = $"Insufficient stock for {product.Name}. Available: {product.Stock} pcs.";
                 return RedirectToAction("Index", "Catalog");
             }
 
@@ -81,11 +81,11 @@ namespace Power7.Controllers
             }
 
             await _context.SaveChangesAsync();
-            TempData["Success"] = $"{product.Name} a fost adăugat în coș.";
+            TempData["Success"] = $"{product.Name} the product was added in the cart";
             return RedirectToAction("Index");
         }
 
-        // POST: /Cart/UpdateQuantity
+        // post cart/updatequantity
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateQuantity(int cartItemId, int quantity)
@@ -103,7 +103,7 @@ namespace Power7.Controllers
             }
             else if (item.Product != null && quantity > item.Product.Stock)
             {
-                TempData["Error"] = $"Nu poți comanda {quantity} buc. din {item.Product.Name}. Stoc maxim: {item.Product.Stock}.";
+                TempData["Error"] = $"You can't add {quantity} pcs. from {item.Product.Name}. Max stock: {item.Product.Stock}.";
                 return RedirectToAction("Index");
             }
             else
@@ -115,7 +115,7 @@ namespace Power7.Controllers
             return RedirectToAction("Index");
         }
 
-        // POST: /Cart/Remove
+        // post cart/remove
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Remove(int cartItemId)
