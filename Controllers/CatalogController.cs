@@ -15,7 +15,14 @@ public class CatalogController : Controller
         _context = context;
     }
 
-    public async Task<IActionResult> Index(int? categoryId, string? search, string? sort, int page = 1)
+    public async Task<IActionResult> Index(
+        int? categoryId,
+        string? search,
+        string? sort,
+        decimal? minPrice,
+        decimal? maxPrice,
+        bool inStockOnly = false,
+        int page = 1)
     {
         if (page < 1) page = 1;
 
@@ -24,9 +31,7 @@ public class CatalogController : Controller
             .AsQueryable();
 
         if (categoryId.HasValue)
-        {
             query = query.Where(p => p.CategoryId == categoryId.Value);
-        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -34,10 +39,20 @@ public class CatalogController : Controller
             query = query.Where(p => p.Name.ToLower().Contains(term) || p.Description.ToLower().Contains(term));
         }
 
+        if (minPrice.HasValue)
+            query = query.Where(p => p.Price >= minPrice.Value);
+
+        if (maxPrice.HasValue)
+            query = query.Where(p => p.Price <= maxPrice.Value);
+
+        if (inStockOnly)
+            query = query.Where(p => p.Stock > 0);
+
         query = sort switch
         {
             "price_asc" => query.OrderBy(p => (double)p.Price),
             "price_desc" => query.OrderByDescending(p => (double)p.Price),
+            "newest" => query.OrderByDescending(p => p.CreatedAt),
             _ => query.OrderBy(p => p.Id)
         };
 
@@ -57,11 +72,27 @@ public class CatalogController : Controller
             SelectedCategoryId = categoryId,
             SearchQuery = search,
             SortBy = sort,
+            MinPrice = minPrice,
+            MaxPrice = maxPrice,
+            InStockOnly = inStockOnly,
             CurrentPage = page,
             TotalPages = totalPages,
             TotalItems = totalItems
         };
 
         return View(vm);
+    }
+
+    // get catalog/details
+    public async Task<IActionResult> Details(int id)
+    {
+        var product = await _context.Products
+            .Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.Id == id);
+
+        if (product == null)
+            return NotFound();
+
+        return View(product);
     }
 }

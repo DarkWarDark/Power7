@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Power7.Models;
+using Power7.Services;
 using Stripe;
 using Stripe.Checkout;
 
@@ -12,11 +13,13 @@ namespace Power7.Controllers
     {
         private readonly Power7Context _context;
         private readonly IConfiguration _config;
+        private readonly EmailService _emailService;
 
-        public StripeWebhookController(Power7Context context, IConfiguration config)
+        public StripeWebhookController(Power7Context context, IConfiguration config, EmailService emailService)
         {
             _context = context;
             _config = config;
+            _emailService = emailService;
         }
 
         [HttpPost]
@@ -42,9 +45,9 @@ namespace Power7.Controllers
 
                         var order = await _context.Orders
                             .Include(o => o.OrderItems)
+                            .Include(o => o.User)
                             .FirstOrDefaultAsync(o => o.Id == orderId);
 
-                        // Idempotency: procesăm doar dacă nu a fost deja marcată Paid
                         if (order != null && order.PaymentStatus != "Paid")
                         {
                             foreach (var item in order.OrderItems)
@@ -52,9 +55,8 @@ namespace Power7.Controllers
                                 var product = await _context.Products.FindAsync(item.ProductId);
                                 if (product == null || product.Stock < item.Quantity)
                                 {
-                                    // Stoc epuizat între timp -> anulăm tranzacția (A7)
                                     await transaction.RollbackAsync();
-                                    return BadRequest("Insufficient stock during webhook confirmation.");
+                                    return BadRequest("Insufficient stock during webhook confirmation");
                                 }
 
                                 product.Stock -= item.Quantity;
@@ -65,6 +67,11 @@ namespace Power7.Controllers
 
                             await _context.SaveChangesAsync();
                             await transaction.CommitAsync();
+
+                            if (order.User != null)
+                            {
+                                await _emailService.SendOrderConfirmationAsync(order.User.Email, order.Id, order.TotalPrice);
+                            }
                         }
                     }
                 }

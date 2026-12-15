@@ -34,7 +34,7 @@ public class AccountController : Controller
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(model.Password, user.PasswordHash))
         {
-            ModelState.AddModelError(string.Empty, "Email sau parolă incorectă.");
+            ModelState.AddModelError(string.Empty, "Incorrect password or email");
             return View(model);
         }
 
@@ -57,7 +57,7 @@ public class AccountController : Controller
         var emailNormalized = model.Email.Trim().ToLower();
         if (await _context.Users.AnyAsync(u => u.Email.ToLower() == emailNormalized))
         {
-            ModelState.AddModelError("Email", "Există deja un cont cu acest email.");
+            ModelState.AddModelError("Email", "There is already an account created with this email");
             return View(model);
         }
 

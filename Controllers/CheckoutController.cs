@@ -20,7 +20,7 @@ namespace Power7.Controllers
         private int GetUserIdInt() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         private string GetUserIdString() => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
-        // GET: /Checkout
+        // get /checjout
         public async Task<IActionResult> Index()
         {
             var userIdInt = GetUserIdInt();
@@ -33,7 +33,7 @@ namespace Power7.Controllers
 
             if (!cartItems.Any())
             {
-                TempData["Error"] = "Coșul este gol.";
+                TempData["Error"] = "The cart is empty";
                 return RedirectToAction("Index", "Cart");
             }
 
@@ -44,7 +44,7 @@ namespace Power7.Controllers
             return View(cartItems);
         }
 
-        // POST: /Checkout/CreateOrderAndPay
+        // post checkout/createorderandpay
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateOrderAndPay(
@@ -67,20 +67,20 @@ namespace Power7.Controllers
                 return RedirectToAction("Index", "Cart");
             }
 
-            // 1. Validare / Salvare adresă (A4 + A5)
+            // validation/save address
             int finalAddressId;
             if (selectedAddressId.HasValue && selectedAddressId.Value > 0)
             {
                 var existingAddr = await _context.Addresses
                     .FirstOrDefaultAsync(a => a.Id == selectedAddressId.Value && a.UserId == userIdInt);
-                if (existingAddr == null) return BadRequest("Adresă invalidă.");
+                if (existingAddr == null) return BadRequest("Invalid address");
                 finalAddressId = existingAddr.Id;
             }
             else
             {
                 if (string.IsNullOrWhiteSpace(newFullName) || string.IsNullOrWhiteSpace(newDetails) || string.IsNullOrWhiteSpace(newCity))
                 {
-                    TempData["Error"] = "Selectează o adresă existentă sau completează o adresă nouă.";
+                    TempData["Error"] = "Select an already existent address or complete with a new address";
                     return RedirectToAction(nameof(Index));
                 }
 
@@ -96,15 +96,15 @@ namespace Power7.Controllers
                 finalAddressId = newAddress.Id;
             }
 
-            // 2. Validare metodă de livrare și stocuri pe server
+            // delivery method validation and stock update
             var deliveryMethod = await _context.DeliveryMethods.FindAsync(deliveryMethodId);
-            if (deliveryMethod == null) return BadRequest("Metodă de livrare invalidă.");
+            if (deliveryMethod == null) return BadRequest("Invalid delivery method");
 
             foreach (var item in cartItems)
             {
                 if (item.Product == null || item.Product.Stock < item.Quantity)
                 {
-                    TempData["Error"] = $"Stoc insuficient pentru {item.Product?.Name}.";
+                    TempData["Error"] = $"Insufficent stock for {item.Product?.Name}.";
                     return RedirectToAction("Index", "Cart");
                 }
             }
@@ -112,7 +112,7 @@ namespace Power7.Controllers
             decimal subtotal = cartItems.Sum(c => c.Product!.Price * c.Quantity);
             decimal total = subtotal + deliveryMethod.Cost;
 
-            // 3. Creare comandă Unpaid (A6: devine Paid DOAR din webhook!)
+            // 3.creare comanda unpaid (devine paid doar din webhook)
             var order = new Order
             {
                 UserId = userIdInt,
@@ -134,7 +134,7 @@ namespace Power7.Controllers
             _context.Cart_Items.RemoveRange(cartItems);
             await _context.SaveChangesAsync();
 
-            // 4. Creare sesiune Stripe Checkout
+            // creare sesiune stripe checkout
             var domain = $"{Request.Scheme}://{Request.Host}";
             var lineItems = order.OrderItems.Select(oi =>
             {
@@ -143,7 +143,7 @@ namespace Power7.Controllers
                 {
                     PriceData = new SessionLineItemPriceDataOptions
                     {
-                        UnitAmount = (long)(oi.UnitPrice * 100), // în bani (subdiviziuni RON)
+                        UnitAmount = (long)(oi.UnitPrice * 100),
                         Currency = "ron",
                         ProductData = new SessionLineItemPriceDataProductDataOptions
                         {
@@ -154,7 +154,7 @@ namespace Power7.Controllers
                 };
             }).ToList();
 
-            // Adăugăm și costul de livrare ca linie separată în Stripe
+            // adaugam si costul de livrare ca linie separata
             lineItems.Add(new SessionLineItemOptions
             {
                 PriceData = new SessionLineItemPriceDataOptions
@@ -190,7 +190,7 @@ namespace Power7.Controllers
             return Redirect(session.Url);
         }
 
-        // GET: /Checkout/Success?orderId=5 (Doar afișează numărul comenzii; nu marchează Paid!)
+        // get checkout/succes/orderid= (doar afiseaza nr comenzii)
         public async Task<IActionResult> Success(int orderId)
         {
             var userIdInt = GetUserIdInt();
@@ -204,7 +204,7 @@ namespace Power7.Controllers
             return View(order);
         }
 
-        // GET: /Checkout/Cancel?orderId=5
+        // get checkout/cancel/orderid=
         public async Task<IActionResult> Cancel(int orderId)
         {
             var userIdInt = GetUserIdInt();
