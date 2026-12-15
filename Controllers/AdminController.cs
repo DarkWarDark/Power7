@@ -172,7 +172,7 @@ namespace Power7.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateOrderStatus(int orderId, string newStatus)
         {
-            var allowedStatuses = new[] { "New", "Paid", "Shipped", "Delivered", "Cancelled" };
+            var allowedStatuses = new[] { "New", "Paid", "Shipped", "Delivered", "Cancelled", "StockIssue" };
             if (!allowedStatuses.Contains(newStatus)) return BadRequest();
 
             var order = await _context.Orders
@@ -183,7 +183,7 @@ namespace Power7.Controllers
             if (order == null) return NotFound();
 
             // restaurare stoc daca o comanda paid este anulata
-            if (newStatus == "Cancelled" && order.OrderStatus != "Cancelled" && order.PaymentStatus == "Paid")
+            if (newStatus == "Cancelled" && order.OrderStatus != "Cancelled" && order.OrderStatus != "StockIssue" && order.PaymentStatus == "Paid")
             {
                 foreach (var item in order.OrderItems)
                 {
