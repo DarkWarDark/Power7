@@ -1,0 +1,75 @@
+@model IEnumerable<Power7.Models.Order>
+@{
+    ViewData["Title"] = "My orders";
+}
+
+@functions {
+    static string Badge(string? status) => status switch
+    {
+        "Paid" => "bg-success",
+        "Shipped" => "bg-info text-dark",
+        "Delivered" => "bg-primary",
+        "Cancelled" => "bg-danger",
+        "StockIssue" => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+
+    static string Label(string? status) => status switch
+    {
+        "New" => "New (awaiting payment)",
+        "Paid" => "Processing",
+        "StockIssue" => "Under review",
+        _ => status ?? "-"
+    };
+}
+
+<h1 class="mb-4">My orders</h1>
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">You haven't placed any orders yet.</div>
+    <a asp-controller="Catalog" asp-action="Index" class="btn btn-warning fw-semibold">Browse the catalog</a>
+}
+else
+{
+    foreach (var o in Model)
+    {
+        <div class="card mb-4 shadow-sm">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <strong>Order #@o.Id</strong>
+                    <span class="text-muted ms-2">@o.OrderDate.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                </div>
+                <div>
+                    <span class="badge @(o.PaymentStatus == "Paid" ? "bg-success" : "bg-secondary")">
+                        @(o.PaymentStatus == "Paid" ? "Paid" : "Unpaid")
+                    </span>
+                    <span class="badge @Badge(o.OrderStatus)">@Label(o.OrderStatus)</span>
+                </div>
+            </div>
+
+            <ul class="list-group list-group-flush">
+                @foreach (var oi in o.OrderItems)
+                {
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>@oi.Product?.Name × @oi.Quantity</span>
+                        <span>@((oi.UnitPrice * oi.Quantity).ToString("N2")) RON</span>
+                    </li>
+                }
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>Delivery: @o.DeliveryMethod?.Name</span>
+                    <span>@((o.DeliveryMethod?.Cost ?? 0m).ToString("N2")) RON</span>
+                </li>
+                <li class="list-group-item d-flex justify-content-between fw-bold">
+                    <span>Total</span>
+                    <span>@o.TotalPrice.ToString("N2") RON</span>
+                </li>
+            </ul>
+
+            <div class="card-body small text-muted">
+                <strong>Shipping to:</strong>
+                @o.Address?.FullName, @o.Address?.Details, @o.Address?.City
+            </div>
+        </div>
+    }
+}
