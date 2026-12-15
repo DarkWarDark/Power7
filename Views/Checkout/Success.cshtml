@@ -6,10 +6,16 @@
 
 @if (!paid)
 {
-    <div class="alert alert-warning">
-        The payment has not been confirmed for this order.
-        <a asp-controller="Cart" asp-action="Index">Back to cart</a>
+    <div class="alert alert-info">
+        <h5 class="alert-heading">Waiting for payment confirmation...</h5>
+        Order <strong>#@Model.Id</strong> is awaiting confirmation from the payment processor (Stripe webhook).
+        This page will refresh automatically in 3 seconds.
+        <div class="mt-2">
+            <a asp-controller="Orders" asp-action="Index" class="btn btn-sm btn-outline-dark">View My Orders</a>
+            <a asp-controller="Cart" asp-action="Index" class="btn btn-sm btn-link">Back to cart</a>
+        </div>
     </div>
+    <script>setTimeout(() => location.reload(), 3000);</script>
 }
 else
 {

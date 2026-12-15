@@ -17,7 +17,7 @@ namespace Power7.Controllers
             _env = env;
         }
 
-        // get admin/products
+        // GET: /Admin/Products
         public async Task<IActionResult> Products()
         {
             var products = await _context.Products
@@ -27,14 +27,14 @@ namespace Power7.Controllers
             return View(products);
         }
 
-        // get admin/createproduct
+        // GET: /Admin/CreateProduct
         public async Task<IActionResult> CreateProduct()
         {
             ViewBag.Categories = await _context.Categories.ToListAsync();
             return View();
         }
 
-        // post admin/createproduct
+        // POST: /Admin/CreateProduct
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateProduct(Product product, IFormFile? imageFile)
@@ -52,11 +52,11 @@ namespace Power7.Controllers
 
             _context.Products.Add(product);
             await _context.SaveChangesAsync();
-            TempData["Success"] = "The product was added successfully";
+            TempData["Success"] = "The product was added successfully.";
             return RedirectToAction(nameof(Products));
         }
 
-        // get admin/editproduct
+        // GET: /Admin/EditProduct/5
         public async Task<IActionResult> EditProduct(int id)
         {
             var product = await _context.Products.FindAsync(id);
@@ -66,7 +66,7 @@ namespace Power7.Controllers
             return View(product);
         }
 
-        // post admin/editproduct
+        // POST: /Admin/EditProduct/5
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EditProduct(int id, Product product, IFormFile? imageFile)
@@ -97,11 +97,11 @@ namespace Power7.Controllers
             }
 
             await _context.SaveChangesAsync();
-            TempData["Success"] = "The product was actualized";
+            TempData["Success"] = "The product was updated.";
             return RedirectToAction(nameof(Products));
         }
 
-        // post admin/deleteproduct
+        // POST: /Admin/DeleteProduct
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteProduct(int id)
@@ -109,21 +109,27 @@ namespace Power7.Controllers
             var product = await _context.Products.FindAsync(id);
             if (product != null)
             {
+                bool hasOrders = await _context.OrderItems.AnyAsync(oi => oi.ProductId == id);
+                if (hasOrders)
+                {
+                    TempData["Error"] = $"Cannot delete '{product.Name}' because it appears in existing orders. Set stock to 0 instead.";
+                    return RedirectToAction(nameof(Products));
+                }
+
                 _context.Products.Remove(product);
                 await _context.SaveChangesAsync();
-                TempData["Success"] = "The product was deleted";
+                TempData["Success"] = "The product was deleted.";
             }
             return RedirectToAction(nameof(Products));
         }
 
-
-        // get admin/categories
+        // GET: /Admin/Categories
         public async Task<IActionResult> Categories()
         {
             return View(await _context.Categories.ToListAsync());
         }
 
-        // post admin/createcategory
+        // POST: /Admin/CreateCategory
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateCategory(string name)
@@ -132,25 +138,36 @@ namespace Power7.Controllers
             {
                 _context.Categories.Add(new Category { Name = name.Trim() });
                 await _context.SaveChangesAsync();
+                TempData["Success"] = "Category added.";
             }
             return RedirectToAction(nameof(Categories));
         }
 
-        // post admin/deletecategory
+        // POST: /Admin/DeleteCategory
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteCategory(int id)
         {
-            var category = await _context.Categories.FindAsync(id);
+            var category = await _context.Categories
+                .Include(c => c.Products)
+                .FirstOrDefaultAsync(c => c.Id == id);
+
             if (category != null)
             {
+                if (category.Products != null && category.Products.Any())
+                {
+                    TempData["Error"] = $"Cannot delete '{category.Name}' because it still has {category.Products.Count} products.";
+                    return RedirectToAction(nameof(Categories));
+                }
+
                 _context.Categories.Remove(category);
                 await _context.SaveChangesAsync();
+                TempData["Success"] = "Category deleted.";
             }
             return RedirectToAction(nameof(Categories));
         }
 
-        // get admin/orders/status=paid
+        // GET: /Admin/Orders?status=Paid
         public async Task<IActionResult> Orders(string? status)
         {
             var query = _context.Orders
@@ -167,7 +184,7 @@ namespace Power7.Controllers
             return View(await query.OrderByDescending(o => o.OrderDate).ToListAsync());
         }
 
-        // post admin/updateorderstatus
+        // POST: /Admin/UpdateOrderStatus
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateOrderStatus(int orderId, string newStatus)
@@ -182,7 +199,13 @@ namespace Power7.Controllers
 
             if (order == null) return NotFound();
 
-            // restaurare stoc daca o comanda paid este anulata
+            if (order.OrderStatus == "Cancelled" && newStatus != "Cancelled")
+            {
+                TempData["Error"] = "A cancelled order cannot be reopened.";
+                return RedirectToAction(nameof(Orders));
+            }
+
+            // Restaurare stoc dacă o comandă plătită este anulată
             if (newStatus == "Cancelled" && order.OrderStatus != "Cancelled" && order.OrderStatus != "StockIssue" && order.PaymentStatus == "Paid")
             {
                 foreach (var item in order.OrderItems)
@@ -197,7 +220,7 @@ namespace Power7.Controllers
             order.OrderStatus = newStatus;
             await _context.SaveChangesAsync();
 
-            TempData["Success"] = $"The command status #{order.Id} was changed into {newStatus}.";
+            TempData["Success"] = $"Order #{order.Id} status changed to {newStatus}.";
             return RedirectToAction(nameof(Orders));
         }
 

@@ -36,7 +36,7 @@ public class CatalogController : Controller
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(term) || p.Description.ToLower().Contains(term));
+            query = query.Where(p => p.Name.ToLower().Contains(term));
         }
 
         if (minPrice.HasValue)
@@ -83,7 +83,7 @@ public class CatalogController : Controller
         return View(vm);
     }
 
-    // get catalog/details
+    // GET: /Catalog/Details/5
     public async Task<IActionResult> Details(int id)
     {
         var product = await _context.Products

@@ -1,3 +1,7 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".env.example" />
+  </Folder>
+  <Project Path="../Power7.tests/Power7.tests.csproj" Id="32cc00bb-132d-4ed4-ad61-6eec7944d989" />
   <Project Path="Power7.csproj" />
 </Solution>
