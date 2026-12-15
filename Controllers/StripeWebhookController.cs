@@ -53,7 +53,7 @@ namespace Power7.Controllers
                         .Include(o => o.User)
                         .FirstOrDefaultAsync(o => o.Id == orderId);
 
-                    // procesam o singura data
+                    // Idempotency: procesăm o singură dată
                     if (order != null && order.PaymentStatus != "Paid")
                     {
                         var productIds = order.OrderItems.Select(i => i.ProductId).ToList();
@@ -73,13 +73,13 @@ namespace Power7.Controllers
                         }
                         else
                         {
-                            // clientul a platit dar stocul s a terminat
+                            // Clientul a plătit, dar stocul s-a epuizat între timp: marcăm pentru refund manual
                             order.OrderStatus = "StockIssue";
                         }
 
                         order.PaymentStatus = "Paid";
 
-                        // golim cosul ca plata a reusit
+                        // Golim coșul clientului acum că plata a reușit
                         var userIdStr = order.UserId.ToString();
                         var cart = _context.Cart_Items.Where(c => c.UserId == userIdStr);
                         _context.Cart_Items.RemoveRange(cart);
@@ -87,7 +87,7 @@ namespace Power7.Controllers
                         await _context.SaveChangesAsync();
                         await transaction.CommitAsync();
 
-                        // trimitem emailul de confirmare
+                        // Trimitem emailul de confirmare prin Mailtrap
                         if (order.User != null)
                         {
                             await _emailService.SendOrderConfirmationAsync(order.User.Email, order.Id, order.TotalPrice);

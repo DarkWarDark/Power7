@@ -20,7 +20,7 @@ namespace Power7.Controllers
         private int GetUserIdInt() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         private string GetUserIdString() => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
-        // get /checout
+        // GET: /Checkout
         public async Task<IActionResult> Index()
         {
             var userIdInt = GetUserIdInt();
@@ -44,7 +44,6 @@ namespace Power7.Controllers
             return View(cartItems);
         }
 
-        // post checkout/CreateOrderAndPay
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateOrderAndPay(
@@ -65,20 +64,20 @@ namespace Power7.Controllers
             if (!cartItems.Any())
                 return RedirectToAction("Index", "Cart");
 
-            // validare metoda de livrare si stoc
+            // 1. Validate delivery method + stock FIRST
             var deliveryMethod = await _context.DeliveryMethods.FindAsync(deliveryMethodId);
-            if (deliveryMethod == null) return BadRequest("Invalid delivery method");
+            if (deliveryMethod == null) return BadRequest("Metodă de livrare invalidă.");
 
             foreach (var item in cartItems)
             {
                 if (item.Product == null || item.Product.Stock < item.Quantity)
                 {
-                    TempData["Error"] = $"Insufficient stock for {item.Product?.Name}.";
+                    TempData["Error"] = $"Stoc insuficient pentru {item.Product?.Name}.";
                     return RedirectToAction("Index", "Cart");
                 }
             }
 
-            // validare si salvare adresa
+            // 2. Validate / save address
             int finalAddressId;
             if (selectedAddressId.HasValue && selectedAddressId.Value > 0)
             {
@@ -110,7 +109,7 @@ namespace Power7.Controllers
             decimal subtotal = cartItems.Sum(c => c.Product!.Price * c.Quantity);
             decimal total = subtotal + deliveryMethod.Cost;
 
-            // 3. creare comanda unpaid
+            // 3. Create Unpaid order (cart is NOT cleared here; the webhook clears it)
             var order = new Order
             {
                 UserId = userIdInt,
@@ -131,7 +130,7 @@ namespace Power7.Controllers
             _context.Orders.Add(order);
             await _context.SaveChangesAsync();
 
-            //  sesiune stripe
+            // 4. Stripe session
             static long ToBani(decimal amount) =>
                 (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
 
@@ -185,7 +184,7 @@ namespace Power7.Controllers
             return Redirect(session.Url);
         }
 
-        // get checkout/succes/orderid=
+        // GET: /Checkout/Success?orderId=5
         public async Task<IActionResult> Success(int orderId)
         {
             var userIdInt = GetUserIdInt();
@@ -197,7 +196,6 @@ namespace Power7.Controllers
 
             if (order == null) return NotFound();
 
-            // verificare directa la stripe in caz ca weebhookul nu a ajuns
             if (order.PaymentStatus != "Paid" && !string.IsNullOrEmpty(order.StripeSessionId))
             {
                 var session = await new SessionService().GetAsync(order.StripeSessionId);
@@ -234,7 +232,7 @@ namespace Power7.Controllers
             return View(order);
         }
 
-        // get checkout/cancel/orderid=
+        // GET: /Checkout/Cancel?orderId=5
         public async Task<IActionResult> Cancel(int orderId)
         {
             var userIdInt = GetUserIdInt();
