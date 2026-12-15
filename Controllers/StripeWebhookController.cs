@@ -28,44 +28,69 @@ namespace Power7.Controllers
             try
             {
                 var stripeEvent = EventUtility.ConstructEvent(
-                    json,
-                    Request.Headers["Stripe-Signature"],
-                    webhookSecret
-                );
+    json,
+    Request.Headers["Stripe-Signature"],
+    webhookSecret
+);
 
-                if (stripeEvent.Type == EventTypes.CheckoutSessionCompleted)
+                var session = stripeEvent.Data.Object as Session;
+                if (session == null ||
+                    !session.Metadata.TryGetValue("orderId", out var orderIdStr) ||
+                    !int.TryParse(orderIdStr, out int orderId))
                 {
-                    var session = stripeEvent.Data.Object as Session;
-                    if (session != null && session.Metadata.TryGetValue("orderId", out var orderIdStr) && int.TryParse(orderIdStr, out int orderId))
+                    return Ok();
+                }
+
+                if (stripeEvent.Type == EventTypes.CheckoutSessionCompleted && session.PaymentStatus == "paid")
+                {
+                    using var transaction = await _context.Database.BeginTransactionAsync();
+
+                    var order = await _context.Orders
+                        .Include(o => o.OrderItems)
+                        .FirstOrDefaultAsync(o => o.Id == orderId);
+
+                    // Idempotency: only process once
+                    if (order != null && order.PaymentStatus != "Paid")
                     {
-                        using var transaction = await _context.Database.BeginTransactionAsync();
+                        var productIds = order.OrderItems.Select(i => i.ProductId).ToList();
+                        var products = await _context.Products
+                            .Where(p => productIds.Contains(p.Id))
+                            .ToListAsync();
 
-                        var order = await _context.Orders
-                            .Include(o => o.OrderItems)
-                            .FirstOrDefaultAsync(o => o.Id == orderId);
+                        bool enoughStock = order.OrderItems.All(i =>
+                            products.FirstOrDefault(p => p.Id == i.ProductId)?.Stock >= i.Quantity);
 
-                        // Idempotency: procesăm doar dacă nu a fost deja marcată Paid
-                        if (order != null && order.PaymentStatus != "Paid")
+                        if (enoughStock)
                         {
                             foreach (var item in order.OrderItems)
-                            {
-                                var product = await _context.Products.FindAsync(item.ProductId);
-                                if (product == null || product.Stock < item.Quantity)
-                                {
-                                    // Stoc epuizat între timp -> anulăm tranzacția (A7)
-                                    await transaction.RollbackAsync();
-                                    return BadRequest("Insufficient stock during webhook confirmation.");
-                                }
+                                products.First(p => p.Id == item.ProductId).Stock -= item.Quantity;
 
-                                product.Stock -= item.Quantity;
-                            }
-
-                            order.PaymentStatus = "Paid";
                             order.OrderStatus = "Paid";
-
-                            await _context.SaveChangesAsync();
-                            await transaction.CommitAsync();
                         }
+                        else
+                        {
+                            // Customer already paid but stock ran out: flag for manual refund
+                            order.OrderStatus = "StockIssue";
+                        }
+
+                        order.PaymentStatus = "Paid";
+
+                        // Clear the customer's cart now that payment succeeded
+                        var userIdStr = order.UserId.ToString();
+                        var cart = _context.Cart_Items.Where(c => c.UserId == userIdStr);
+                        _context.Cart_Items.RemoveRange(cart);
+
+                        await _context.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                    }
+                }
+                else if (stripeEvent.Type == EventTypes.CheckoutSessionExpired)
+                {
+                    var order = await _context.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+                    if (order != null && order.PaymentStatus != "Paid")
+                    {
+                        order.OrderStatus = "Cancelled";
+                        await _context.SaveChangesAsync();
                     }
                 }
 

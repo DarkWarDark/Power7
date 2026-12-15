@@ -44,15 +44,14 @@ namespace Power7.Controllers
             return View(cartItems);
         }
 
-        // POST: /Checkout/CreateOrderAndPay
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateOrderAndPay(
-            int? selectedAddressId,
-            string? newFullName,
-            string? newDetails,
-            string? newCity,
-            int deliveryMethodId)
+    int? selectedAddressId,
+    string? newFullName,
+    string? newDetails,
+    string? newCity,
+    int deliveryMethodId)
         {
             var userIdInt = GetUserIdInt();
             var userIdStr = GetUserIdString();
@@ -63,11 +62,22 @@ namespace Power7.Controllers
                 .ToListAsync();
 
             if (!cartItems.Any())
-            {
                 return RedirectToAction("Index", "Cart");
+
+            // 1. Validate delivery method + stock FIRST
+            var deliveryMethod = await _context.DeliveryMethods.FindAsync(deliveryMethodId);
+            if (deliveryMethod == null) return BadRequest("Metodă de livrare invalidă.");
+
+            foreach (var item in cartItems)
+            {
+                if (item.Product == null || item.Product.Stock < item.Quantity)
+                {
+                    TempData["Error"] = $"Stoc insuficient pentru {item.Product?.Name}.";
+                    return RedirectToAction("Index", "Cart");
+                }
             }
 
-            // 1. Validare / Salvare adresă (A4 + A5)
+            // 2. Validate / save address
             int finalAddressId;
             if (selectedAddressId.HasValue && selectedAddressId.Value > 0)
             {
@@ -96,23 +106,10 @@ namespace Power7.Controllers
                 finalAddressId = newAddress.Id;
             }
 
-            // 2. Validare metodă de livrare și stocuri pe server
-            var deliveryMethod = await _context.DeliveryMethods.FindAsync(deliveryMethodId);
-            if (deliveryMethod == null) return BadRequest("Metodă de livrare invalidă.");
-
-            foreach (var item in cartItems)
-            {
-                if (item.Product == null || item.Product.Stock < item.Quantity)
-                {
-                    TempData["Error"] = $"Stoc insuficient pentru {item.Product?.Name}.";
-                    return RedirectToAction("Index", "Cart");
-                }
-            }
-
             decimal subtotal = cartItems.Sum(c => c.Product!.Price * c.Quantity);
             decimal total = subtotal + deliveryMethod.Cost;
 
-            // 3. Creare comandă Unpaid (A6: devine Paid DOAR din webhook!)
+            // 3. Create Unpaid order (cart is NOT cleared here; the webhook clears it)
             var order = new Order
             {
                 UserId = userIdInt,
@@ -131,43 +128,43 @@ namespace Power7.Controllers
             };
 
             _context.Orders.Add(order);
-            _context.Cart_Items.RemoveRange(cartItems);
             await _context.SaveChangesAsync();
 
-            // 4. Creare sesiune Stripe Checkout
-            var domain = $"{Request.Scheme}://{Request.Host}";
-            var lineItems = order.OrderItems.Select(oi =>
-            {
-                var prod = cartItems.First(c => c.ProductId == oi.ProductId).Product!;
-                return new SessionLineItemOptions
-                {
-                    PriceData = new SessionLineItemPriceDataOptions
-                    {
-                        UnitAmount = (long)(oi.UnitPrice * 100), // în bani (subdiviziuni RON)
-                        Currency = "ron",
-                        ProductData = new SessionLineItemPriceDataProductDataOptions
-                        {
-                            Name = prod.Name
-                        }
-                    },
-                    Quantity = oi.Quantity
-                };
-            }).ToList();
+            // 4. Stripe session
+            static long ToBani(decimal amount) =>
+                (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
 
-            // Adăugăm și costul de livrare ca linie separată în Stripe
-            lineItems.Add(new SessionLineItemOptions
+            var domain = $"{Request.Scheme}://{Request.Host}";
+            var lineItems = cartItems.Select(c => new SessionLineItemOptions
             {
                 PriceData = new SessionLineItemPriceDataOptions
                 {
-                    UnitAmount = (long)(deliveryMethod.Cost * 100),
+                    UnitAmount = ToBani(c.Product!.Price),
                     Currency = "ron",
                     ProductData = new SessionLineItemPriceDataProductDataOptions
                     {
-                        Name = $"Livrare: {deliveryMethod.Name}"
+                        Name = c.Product.Name
                     }
                 },
-                Quantity = 1
-            });
+                Quantity = c.Quantity
+            }).ToList();
+
+            if (deliveryMethod.Cost > 0)
+            {
+                lineItems.Add(new SessionLineItemOptions
+                {
+                    PriceData = new SessionLineItemPriceDataOptions
+                    {
+                        UnitAmount = ToBani(deliveryMethod.Cost),
+                        Currency = "ron",
+                        ProductData = new SessionLineItemPriceDataProductDataOptions
+                        {
+                            Name = $"Livrare: {deliveryMethod.Name}"
+                        }
+                    },
+                    Quantity = 1
+                });
+            }
 
             var options = new SessionCreateOptions
             {
@@ -175,10 +172,7 @@ namespace Power7.Controllers
                 Mode = "payment",
                 SuccessUrl = $"{domain}/Checkout/Success?orderId={order.Id}",
                 CancelUrl = $"{domain}/Checkout/Cancel?orderId={order.Id}",
-                Metadata = new Dictionary<string, string>
-    {
-        { "orderId", order.Id.ToString() }
-    }
+                Metadata = new Dictionary<string, string> { { "orderId", order.Id.ToString() } }
             };
 
             var service = new SessionService();
@@ -191,6 +185,7 @@ namespace Power7.Controllers
         }
 
         // GET: /Checkout/Success?orderId=5 (Doar afișează numărul comenzii; nu marchează Paid!)
+        // GET: /Checkout/Success?orderId=5
         public async Task<IActionResult> Success(int orderId)
         {
             var userIdInt = GetUserIdInt();
@@ -201,6 +196,41 @@ namespace Power7.Controllers
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userIdInt);
 
             if (order == null) return NotFound();
+
+            // Ask Stripe directly whether this order's session was paid
+            if (order.PaymentStatus != "Paid" && !string.IsNullOrEmpty(order.StripeSessionId))
+            {
+                var session = await new SessionService().GetAsync(order.StripeSessionId);
+
+                if (session.PaymentStatus == "paid")
+                {
+                    using var transaction = await _context.Database.BeginTransactionAsync();
+
+                    bool enoughStock = order.OrderItems.All(i =>
+                        i.Product != null && i.Product.Stock >= i.Quantity);
+
+                    if (enoughStock)
+                    {
+                        foreach (var item in order.OrderItems)
+                            item.Product!.Stock -= item.Quantity;
+                        order.OrderStatus = "Paid";
+                    }
+                    else
+                    {
+                        order.OrderStatus = "StockIssue"; // paid but stock ran out
+                    }
+
+                    order.PaymentStatus = "Paid";
+
+                    var userIdStr = GetUserIdString();
+                    _context.Cart_Items.RemoveRange(
+                        _context.Cart_Items.Where(c => c.UserId == userIdStr));
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                }
+            }
+
             return View(order);
         }
 
@@ -212,6 +242,7 @@ namespace Power7.Controllers
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userIdInt);
 
             if (order == null) return NotFound();
+            if (order.PaymentStatus != "Paid") { order.OrderStatus = "Cancelled"; await _context.SaveChangesAsync(); }
             return View(order);
         }
     }

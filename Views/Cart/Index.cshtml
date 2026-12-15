@@ -1,0 +1,81 @@
+﻿@model IEnumerable<Power7.Models.Cart_Item>
+@{
+    ViewData["Title"] = "Coșul meu";
+    decimal total = ViewBag.CartTotal ?? 0m;
+}
+
+<h1 class="mb-4">Coșul meu</h1>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">Coșul este gol.</div>
+    <a asp-controller="Catalog" asp-action="Index" class="btn btn-primary">Înapoi la catalog</a>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>Produs</th>
+                    <th class="text-end">Preț</th>
+                    <th style="width:200px">Cantitate</th>
+                    <th class="text-end">Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    var price = item.Product?.Price ?? 0m;
+                    <tr>
+                        <td>
+                            <strong>@item.Product?.Name</strong>
+                            @if (item.Product != null)
+                            {
+                                <div class="small text-muted">Stoc: @item.Product.Stock buc.</div>
+                            }
+                        </td>
+                        <td class="text-end">@price.ToString("N2") RON</td>
+                        <td>
+                            <form asp-action="UpdateQuantity" method="post" class="d-flex gap-2">
+                                <input type="hidden" name="cartItemId" value="@item.Id" />
+                                <input type="number" name="quantity" value="@item.Quantity" min="0"
+                                       max="@(item.Product?.Stock ?? 1)" class="form-control form-control-sm" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Actualizează</button>
+                            </form>
+                        </td>
+                        <td class="text-end">@((price * item.Quantity).ToString("N2")) RON</td>
+                        <td class="text-end">
+                            <form asp-action="Remove" method="post">
+                                <input type="hidden" name="cartItemId" value="@item.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Șterge</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="3" class="text-end">Subtotal</th>
+                    <th class="text-end">@total.ToString("N2") RON</th>
+                    <th></th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <div class="d-flex justify-content-between">
+        <a asp-controller="Catalog" asp-action="Index" class="btn btn-outline-secondary">Continuă cumpărăturile</a>
+        <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary btn-lg">Finalizează comanda</a>
+    </div>
+}

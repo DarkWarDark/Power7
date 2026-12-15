@@ -1,0 +1,134 @@
+﻿@using System.Globalization
+@model IEnumerable<Power7.Models.Cart_Item>
+@{
+    ViewData["Title"] = "Finalize Order";
+    var addresses = (IEnumerable<Power7.Models.Address>)ViewBag.Addresses;
+    var deliveryMethods = (IEnumerable<Power7.Models.DeliveryMethod>)ViewBag.DeliveryMethods;
+    decimal subtotal = ViewBag.Subtotal ?? 0m;
+    var firstDelivery = deliveryMethods.FirstOrDefault();
+    bool hasAddresses = addresses.Any();
+}
+
+<h1 class="mb-4">Finalize Order</h1>
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
+
+<form asp-action="CreateOrderAndPay" method="post">
+    <div class="row g-4">
+        <div class="col-lg-7">
+
+            <h4>1. Delivery Address</h4>
+            <div class="card card-body mb-4">
+                @foreach (var a in addresses)
+                {
+                    <div class="form-check mb-2">
+                        <input class="form-check-input addr-radio" type="radio" name="selectedAddressId"
+                               id="addr_@a.Id" value="@a.Id" @(a == addresses.First() ? "checked" : "") />
+                        <label class="form-check-label" for="addr_@a.Id">
+                            <strong>@a.FullName</strong><br />
+                            <span class="text-muted">@a.Details, @a.City</span>
+                        </label>
+                    </div>
+                }
+                <div class="form-check mb-2">
+                    <input class="form-check-input addr-radio" type="radio" name="selectedAddressId"
+                           id="addr_new" value="0" @(hasAddresses ? "" : "checked") />
+                    <label class="form-check-label" for="addr_new">Adresă nouă</label>
+                </div>
+
+                <div id="newAddressFields" class="mt-2" style="display:none">
+                    <div class="mb-2">
+                        <label class="form-label" for="newFullName">Full Name</label>
+                        <input class="form-control" id="newFullName" name="newFullName" maxlength="100" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="newDetails">Address (street, number, building, apartment)</label>
+                        <input class="form-control" id="newDetails" name="newDetails" maxlength="200" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="newCity">City</label>
+                        <input class="form-control" id="newCity" name="newCity" maxlength="100" />
+                    </div>
+                </div>
+            </div>
+
+            <h4>2. Metoda de livrare</h4>
+            <div class="card card-body mb-4">
+                @foreach (var d in deliveryMethods)
+                {
+                    <div class="form-check mb-2">
+                        <input class="form-check-input delivery-radio" type="radio" name="deliveryMethodId"
+                               id="dm_@d.Id" value="@d.Id"
+                               data-cost="@d.Cost.ToString(CultureInfo.InvariantCulture)"
+                        @(d.Id == firstDelivery?.Id ? "checked" : "") required />
+                        <label class="form-check-label" for="dm_@d.Id">
+                            @d.Name — @(d.Cost == 0 ? "Free" : d.Cost.ToString("N2") + " RON")
+                        </label>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-header"><strong>Order Summary</strong></div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var item in Model)
+                    {
+                        var price = item.Product?.Price ?? 0m;
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span>@item.Product?.Name × @item.Quantity</span>
+                            <span>@((price * item.Quantity).ToString("N2")) RON</span>
+                        </li>
+                    }
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Subtotal</span>
+                        <span>@subtotal.ToString("N2") RON</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Livrare</span>
+                        <span id="deliveryCost">0.00 RON</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between fw-bold">
+                        <span>Total</span>
+                        <span id="grandTotal">@subtotal.ToString("N2") RON</span>
+                    </li>
+                </ul>
+                <div class="card-body">
+                    <button type="submit" class="btn btn-primary w-100 btn-lg">Pay with Card</button>
+                    <a asp-controller="Cart" asp-action="Index" class="btn btn-link w-100 mt-2">Back to Cart</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        const subtotal = @subtotal.ToString(CultureInfo.InvariantCulture);
+        const fmt = n => n.toFixed(2) + " RON";
+
+        function updateTotals() {
+            const sel = document.querySelector(".delivery-radio:checked");
+            const cost = sel ? parseFloat(sel.dataset.cost) : 0;
+            document.getElementById("deliveryCost").textContent = cost === 0 ? "Free" : fmt(cost);
+            document.getElementById("grandTotal").textContent = fmt(subtotal + cost);
+        }
+
+        function toggleNewAddress() {
+            const sel = document.querySelector(".addr-radio:checked");
+            const isNew = sel && sel.value === "0";
+            document.getElementById("newAddressFields").style.display = isNew ? "block" : "none";
+            ["newFullName", "newDetails", "newCity"].forEach(id =>
+                document.getElementById(id).required = isNew);
+        }
+
+        document.querySelectorAll(".delivery-radio").forEach(r => r.addEventListener("change", updateTotals));
+        document.querySelectorAll(".addr-radio").forEach(r => r.addEventListener("change", toggleNewAddress));
+        updateTotals();
+        toggleNewAddress();
+    </script>
+}
