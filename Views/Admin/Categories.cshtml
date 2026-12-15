@@ -1,0 +1,45 @@
+@model IEnumerable<Power7.Models.Category>
+@{
+    ViewData["Title"] = "Admin - Categories";
+}
+
+<h1 class="mb-3">Admin panel</h1>
+<partial name="_AdminNav" />
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
+<h4 class="mb-3">Categories</h4>
+
+<form asp-action="CreateCategory" method="post" class="d-flex gap-2 mb-4" style="max-width:480px">
+    <input type="text" name="name" class="form-control" placeholder="New category name" required maxlength="100" />
+    <button type="submit" class="btn btn-warning fw-semibold text-nowrap">+ Add</button>
+</form>
+
+<table class="table align-middle" style="max-width:640px">
+    <thead class="table-dark">
+        <tr>
+            <th style="width:80px">ID</th>
+            <th>Name</th>
+            <th class="text-end" style="width:120px"></th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var c in Model)
+    {
+        <tr>
+            <td>@c.Id</td>
+            <td>@c.Name</td>
+            <td class="text-end">
+                <form asp-action="DeleteCategory" method="post" class="d-inline"
+                      onsubmit="return confirm('Delete category @c.Name?');">
+                    <input type="hidden" name="id" value="@c.Id" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

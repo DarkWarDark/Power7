@@ -30,6 +30,23 @@ using (var scope = app.Services.CreateScope())
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<Power7Context>();
     DbInitializer.Initialize(context);
+    var admin = context.Users.FirstOrDefault(u => u.Email == "admin@power7.ro");
+    if (admin == null)
+    {
+        context.Users.Add(new Power7.Models.User
+        {
+            FullName = "Admin",
+            Email = "admin@power7.ro",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin123!"),
+            Role = "Admin"
+        });
+    }
+    else
+    {
+        admin.Role = "Admin";
+        admin.PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin123!");
+    }
+    context.SaveChanges();
 }
 
 // Configure the HTTP request pipeline.

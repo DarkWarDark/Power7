@@ -1,0 +1,67 @@
+@model IEnumerable<Power7.Models.Product>
+@{
+    ViewData["Title"] = "Admin - Products";
+}
+
+<h1 class="mb-3">Admin panel</h1>
+<partial name="_AdminNav" />
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success">@TempData["Success"]</div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">Products (@Model.Count())</h4>
+    <a asp-action="CreateProduct" class="btn btn-warning fw-semibold">+ Add product</a>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th style="width:70px">Image</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th class="text-end">Price</th>
+                <th class="text-end">Stock</th>
+                <th class="text-end" style="width:170px">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var p in Model)
+        {
+            <tr>
+                <td>
+                    <img src="@p.Image_url" alt="@p.Name" style="width:50px;height:50px;object-fit:cover" class="rounded" />
+                </td>
+                <td>@p.Name</td>
+                <td><span class="badge bg-secondary">@p.Category?.Name</span></td>
+                <td class="text-end">@p.Price.ToString("0.00") RON</td>
+                <td class="text-end">
+                    @if (p.Stock == 0)
+                    {
+                        <span class="badge bg-danger">0</span>
+                    }
+                    else if (p.Stock < 10)
+                    {
+                        <span class="badge bg-warning text-dark">@p.Stock</span>
+                    }
+                    else
+                    {
+                        @p.Stock
+                    }
+                </td>
+                <td class="text-end">
+                    <a asp-action="EditProduct" asp-route-id="@p.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                    <form asp-action="DeleteProduct" method="post" class="d-inline"
+                          onsubmit="return confirm('Delete @p.Name?');">
+                        <input type="hidden" name="id" value="@p.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

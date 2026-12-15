@@ -10,8 +10,8 @@ namespace Power7.Web.Models
             if (!context.DeliveryMethods.Any())
             {
                 context.DeliveryMethods.AddRange(
-                    new DeliveryMethod { Name = "Livrare Standard (2-3 zile)", Cost = 15.00m },
-                    new DeliveryMethod { Name = "Livrare Express (24h)", Cost = 25.00m }
+                    new DeliveryMethod { Name = "Standard Delivery (2-3 days)", Cost = 15.00m },
+                    new DeliveryMethod { Name = "Express Shipping (24h)", Cost = 25.00m }
                 );
                 context.SaveChanges();
             }
@@ -19,6 +19,17 @@ namespace Power7.Web.Models
             if (context.Products.Any())
             {
                 return;
+            }
+            if (!context.Users.Any(u => u.Role == "Admin"))
+            {
+                context.Users.Add(new User
+                {
+                    FullName = "Admin",
+                    Email = "admin@power7.ro",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin123!"),
+                    Role = "Admin"
+                });
+                context.SaveChanges();
             }
 
             var categEnergizante = new Category { Name = "Energy Drinks" };
