@@ -1,0 +1,12 @@
+﻿@model Power7.Models.Order
+@{
+    ViewData["Title"] = "Order Canceled";
+}
+
+<div class="alert alert-warning">
+    <h4 class="alert-heading">Order Canceled</h4>
+    Order <strong>#@Model.Id</strong> was not paid. Products are still in your cart.
+</div>
+
+<a asp-controller="Cart" asp-action="Index" class="btn btn-primary">Back to cart</a>
+<a asp-controller="Catalog" asp-action="Index" class="btn btn-outline-secondary">Catalog</a>

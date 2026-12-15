@@ -1,0 +1,48 @@
+﻿@model Power7.Models.Order
+@{
+    ViewData["Title"] = "Order Placed";
+    bool paid = Model.PaymentStatus == "Paid";
+}
+
+@if (!paid)
+{
+    <div class="alert alert-warning">
+        The payment has not been confirmed for this order.
+        <a asp-controller="Cart" asp-action="Index">Back to cart</a>
+    </div>
+}
+else
+{
+    <div class="alert alert-success">
+        <h4 class="alert-heading">Thank you for your order!</h4>
+        The payment has been confirmed. Your order <strong>#@Model.Id</strong> is being processed.
+    </div>
+}
+
+<div class="card mb-4">
+    <div class="card-header">Order Details #@Model.Id</div>
+    <ul class="list-group list-group-flush">
+        @foreach (var oi in Model.OrderItems)
+        {
+            <li class="list-group-item d-flex justify-content-between">
+                <span>@oi.Product?.Name × @oi.Quantity</span>
+                <span>@((oi.UnitPrice * oi.Quantity).ToString("N2")) RON</span>
+            </li>
+        }
+        <li class="list-group-item d-flex justify-content-between">
+            <span>Livrare: @Model.DeliveryMethod?.Name</span>
+            <span>@((Model.DeliveryMethod?.Cost ?? 0m).ToString("N2")) RON</span>
+        </li>
+        <li class="list-group-item d-flex justify-content-between fw-bold">
+            <span>Total</span>
+            <span>@Model.TotalPrice.ToString("N2") RON</span>
+        </li>
+    </ul>
+    <div class="card-body">
+        <strong>Delivery Address:</strong><br />
+        @Model.Address?.FullName<br />
+        @Model.Address?.Details, @Model.Address?.City
+    </div>
+</div>
+
+<a asp-controller="Catalog" asp-action="Index" class="btn btn-primary">Înapoi la catalog</a>
