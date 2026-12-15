@@ -20,7 +20,7 @@ namespace Power7.Controllers
         private int GetUserIdInt() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         private string GetUserIdString() => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
-        // get /checjout
+        // get /checout
         public async Task<IActionResult> Index()
         {
             var userIdInt = GetUserIdInt();
@@ -44,7 +44,7 @@ namespace Power7.Controllers
             return View(cartItems);
         }
 
-        // post checkout/createorderandpay
+        // post checkout/CreateOrderAndPay
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateOrderAndPay(
@@ -63,11 +63,22 @@ namespace Power7.Controllers
                 .ToListAsync();
 
             if (!cartItems.Any())
-            {
                 return RedirectToAction("Index", "Cart");
+
+            // validare metoda de livrare si stoc
+            var deliveryMethod = await _context.DeliveryMethods.FindAsync(deliveryMethodId);
+            if (deliveryMethod == null) return BadRequest("Invalid delivery method");
+
+            foreach (var item in cartItems)
+            {
+                if (item.Product == null || item.Product.Stock < item.Quantity)
+                {
+                    TempData["Error"] = $"Insufficient stock for {item.Product?.Name}.";
+                    return RedirectToAction("Index", "Cart");
+                }
             }
 
-            // validation/save address
+            // validare si salvare adresa
             int finalAddressId;
             if (selectedAddressId.HasValue && selectedAddressId.Value > 0)
             {
@@ -80,7 +91,7 @@ namespace Power7.Controllers
             {
                 if (string.IsNullOrWhiteSpace(newFullName) || string.IsNullOrWhiteSpace(newDetails) || string.IsNullOrWhiteSpace(newCity))
                 {
-                    TempData["Error"] = "Select an already existent address or complete with a new address";
+                    TempData["Error"] = "Select an already existing address or complete with a new address";
                     return RedirectToAction(nameof(Index));
                 }
 
@@ -96,23 +107,10 @@ namespace Power7.Controllers
                 finalAddressId = newAddress.Id;
             }
 
-            // delivery method validation and stock update
-            var deliveryMethod = await _context.DeliveryMethods.FindAsync(deliveryMethodId);
-            if (deliveryMethod == null) return BadRequest("Invalid delivery method");
-
-            foreach (var item in cartItems)
-            {
-                if (item.Product == null || item.Product.Stock < item.Quantity)
-                {
-                    TempData["Error"] = $"Insufficent stock for {item.Product?.Name}.";
-                    return RedirectToAction("Index", "Cart");
-                }
-            }
-
             decimal subtotal = cartItems.Sum(c => c.Product!.Price * c.Quantity);
             decimal total = subtotal + deliveryMethod.Cost;
 
-            // 3.creare comanda unpaid (devine paid doar din webhook)
+            // 3. creare comanda unpaid
             var order = new Order
             {
                 UserId = userIdInt,
@@ -131,43 +129,43 @@ namespace Power7.Controllers
             };
 
             _context.Orders.Add(order);
-            _context.Cart_Items.RemoveRange(cartItems);
             await _context.SaveChangesAsync();
 
-            // creare sesiune stripe checkout
-            var domain = $"{Request.Scheme}://{Request.Host}";
-            var lineItems = order.OrderItems.Select(oi =>
-            {
-                var prod = cartItems.First(c => c.ProductId == oi.ProductId).Product!;
-                return new SessionLineItemOptions
-                {
-                    PriceData = new SessionLineItemPriceDataOptions
-                    {
-                        UnitAmount = (long)(oi.UnitPrice * 100),
-                        Currency = "ron",
-                        ProductData = new SessionLineItemPriceDataProductDataOptions
-                        {
-                            Name = prod.Name
-                        }
-                    },
-                    Quantity = oi.Quantity
-                };
-            }).ToList();
+            //  sesiune stripe
+            static long ToBani(decimal amount) =>
+                (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
 
-            // adaugam si costul de livrare ca linie separata
-            lineItems.Add(new SessionLineItemOptions
+            var domain = $"{Request.Scheme}://{Request.Host}";
+            var lineItems = cartItems.Select(c => new SessionLineItemOptions
             {
                 PriceData = new SessionLineItemPriceDataOptions
                 {
-                    UnitAmount = (long)(deliveryMethod.Cost * 100),
+                    UnitAmount = ToBani(c.Product!.Price),
                     Currency = "ron",
                     ProductData = new SessionLineItemPriceDataProductDataOptions
                     {
-                        Name = $"Livrare: {deliveryMethod.Name}"
+                        Name = c.Product.Name
                     }
                 },
-                Quantity = 1
-            });
+                Quantity = c.Quantity
+            }).ToList();
+
+            if (deliveryMethod.Cost > 0)
+            {
+                lineItems.Add(new SessionLineItemOptions
+                {
+                    PriceData = new SessionLineItemPriceDataOptions
+                    {
+                        UnitAmount = ToBani(deliveryMethod.Cost),
+                        Currency = "ron",
+                        ProductData = new SessionLineItemPriceDataProductDataOptions
+                        {
+                            Name = $"Livrare: {deliveryMethod.Name}"
+                        }
+                    },
+                    Quantity = 1
+                });
+            }
 
             var options = new SessionCreateOptions
             {
@@ -175,10 +173,7 @@ namespace Power7.Controllers
                 Mode = "payment",
                 SuccessUrl = $"{domain}/Checkout/Success?orderId={order.Id}",
                 CancelUrl = $"{domain}/Checkout/Cancel?orderId={order.Id}",
-                Metadata = new Dictionary<string, string>
-    {
-        { "orderId", order.Id.ToString() }
-    }
+                Metadata = new Dictionary<string, string> { { "orderId", order.Id.ToString() } }
             };
 
             var service = new SessionService();
@@ -190,7 +185,7 @@ namespace Power7.Controllers
             return Redirect(session.Url);
         }
 
-        // get checkout/succes/orderid= (doar afiseaza nr comenzii)
+        // get checkout/succes/orderid=
         public async Task<IActionResult> Success(int orderId)
         {
             var userIdInt = GetUserIdInt();
@@ -201,6 +196,41 @@ namespace Power7.Controllers
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userIdInt);
 
             if (order == null) return NotFound();
+
+            // verificare directa la stripe in caz ca weebhookul nu a ajuns
+            if (order.PaymentStatus != "Paid" && !string.IsNullOrEmpty(order.StripeSessionId))
+            {
+                var session = await new SessionService().GetAsync(order.StripeSessionId);
+
+                if (session.PaymentStatus == "paid")
+                {
+                    using var transaction = await _context.Database.BeginTransactionAsync();
+
+                    bool enoughStock = order.OrderItems.All(i =>
+                        i.Product != null && i.Product.Stock >= i.Quantity);
+
+                    if (enoughStock)
+                    {
+                        foreach (var item in order.OrderItems)
+                            item.Product!.Stock -= item.Quantity;
+                        order.OrderStatus = "Paid";
+                    }
+                    else
+                    {
+                        order.OrderStatus = "StockIssue";
+                    }
+
+                    order.PaymentStatus = "Paid";
+
+                    var userIdStr = GetUserIdString();
+                    _context.Cart_Items.RemoveRange(
+                        _context.Cart_Items.Where(c => c.UserId == userIdStr));
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                }
+            }
+
             return View(order);
         }
 
@@ -212,6 +242,11 @@ namespace Power7.Controllers
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userIdInt);
 
             if (order == null) return NotFound();
+            if (order.PaymentStatus != "Paid")
+            {
+                order.OrderStatus = "Cancelled";
+                await _context.SaveChangesAsync();
+            }
             return View(order);
         }
     }
