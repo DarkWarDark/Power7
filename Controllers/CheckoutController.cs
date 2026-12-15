@@ -185,6 +185,7 @@ namespace Power7.Controllers
         }
 
         // GET: /Checkout/Success?orderId=5
+        // A6: NU confirmăm plata aici; doar afișăm statusul actualizat de webhook-ul Stripe.
         public async Task<IActionResult> Success(int orderId)
         {
             var userIdInt = GetUserIdInt();
@@ -195,39 +196,6 @@ namespace Power7.Controllers
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userIdInt);
 
             if (order == null) return NotFound();
-
-            if (order.PaymentStatus != "Paid" && !string.IsNullOrEmpty(order.StripeSessionId))
-            {
-                var session = await new SessionService().GetAsync(order.StripeSessionId);
-
-                if (session.PaymentStatus == "paid")
-                {
-                    using var transaction = await _context.Database.BeginTransactionAsync();
-
-                    bool enoughStock = order.OrderItems.All(i =>
-                        i.Product != null && i.Product.Stock >= i.Quantity);
-
-                    if (enoughStock)
-                    {
-                        foreach (var item in order.OrderItems)
-                            item.Product!.Stock -= item.Quantity;
-                        order.OrderStatus = "Paid";
-                    }
-                    else
-                    {
-                        order.OrderStatus = "StockIssue";
-                    }
-
-                    order.PaymentStatus = "Paid";
-
-                    var userIdStr = GetUserIdString();
-                    _context.Cart_Items.RemoveRange(
-                        _context.Cart_Items.Where(c => c.UserId == userIdStr));
-
-                    await _context.SaveChangesAsync();
-                    await transaction.CommitAsync();
-                }
-            }
 
             return View(order);
         }

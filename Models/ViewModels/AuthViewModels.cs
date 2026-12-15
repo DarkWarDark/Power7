@@ -4,31 +4,31 @@ namespace Power7.ViewModels;
 
 public class LoginViewModel
 {
-    [Required(ErrorMessage = "Email-ul este obligatoriu.")]
-    [EmailAddress(ErrorMessage = "Adresă de email invalidă.")]
+    [Required(ErrorMessage = "The email is mandatory")]
+    [EmailAddress(ErrorMessage = "The email is invalid")]
     public string Email { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Parola este obligatorie.")]
+    [Required(ErrorMessage = "The password is mandatory")]
     [DataType(DataType.Password)]
     public string Password { get; set; } = string.Empty;
 }
 
 public class RegisterViewModel
 {
-    [Required(ErrorMessage = "Numele este obligatoriu.")]
+    [Required(ErrorMessage = "The name is mandatory")]
     public string FullName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Email-ul este obligatoriu.")]
-    [EmailAddress(ErrorMessage = "Adresă de email invalidă.")]
+    [Required(ErrorMessage = "The email is mandatory")]
+    [EmailAddress(ErrorMessage = "The email is invalid")]
     public string Email { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Parola este obligatorie.")]
-    [MinLength(8, ErrorMessage = "Minim 8 caractere.")]
+    [Required(ErrorMessage = "The password is mandatory")]
+    [MinLength(8, ErrorMessage = "At least 8 characters")]
     [DataType(DataType.Password)]
     public string Password { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Confirmă parola.")]
-    [Compare("Password", ErrorMessage = "Parolele nu coincid.")]
+    [Required(ErrorMessage = "Confirm the password")]
+    [Compare("Password", ErrorMessage = "The passwords are not the same")]
     [DataType(DataType.Password)]
     public string ConfirmPassword { get; set; } = string.Empty;
 }

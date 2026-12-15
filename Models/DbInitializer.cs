@@ -1,5 +1,4 @@
 ﻿using Power7.Models;
-using System.Linq;
 
 namespace Power7.Web.Models
 {
@@ -7,6 +6,30 @@ namespace Power7.Web.Models
     {
         public static void Initialize(Power7Context context)
         {
+            if (!context.Users.Any(u => u.Email == "admin@power7.ro"))
+            {
+                context.Users.Add(new User
+                {
+                    FullName = "Power7 Admin",
+                    Email = "admin@power7.ro",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Power7Admin123!"),
+                    Role = "Admin"
+                });
+            }
+
+            if (!context.Users.Any(u => u.Email == "student@power7.ro"))
+            {
+                context.Users.Add(new User
+                {
+                    FullName = "Student Demo",
+                    Email = "student@power7.ro",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Power7User123!"),
+                    Role = "Customer"
+                });
+            }
+
+            context.SaveChanges();
+
             if (!context.DeliveryMethods.Any())
             {
                 context.DeliveryMethods.AddRange(
@@ -20,25 +43,13 @@ namespace Power7.Web.Models
             {
                 return;
             }
-            if (!context.Users.Any(u => u.Role == "Admin"))
-            {
-                context.Users.Add(new User
-                {
-                    FullName = "Admin",
-                    Email = "admin@power7.ro",
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin123!"),
-                    Role = "Admin"
-                });
-                context.SaveChanges();
-            }
 
             var categEnergizante = new Category { Name = "Energy Drinks" };
             var categPreWorkout = new Category { Name = "Pre-Workout" };
             var categCafea = new Category { Name = "Coffee" };
             var categSucuri = new Category { Name = "Natural Refreshments" };
 
-            var categories = new Category[] { categEnergizante, categPreWorkout, categCafea, categSucuri };
-            context.Categories.AddRange(categories);
+            context.Categories.AddRange(categEnergizante, categPreWorkout, categCafea, categSucuri);
             context.SaveChanges();
 
             var products = new Product[]

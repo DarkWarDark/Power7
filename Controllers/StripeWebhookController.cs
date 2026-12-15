@@ -56,27 +56,33 @@ namespace Power7.Controllers
                     // Idempotency: procesăm o singură dată
                     if (order != null && order.PaymentStatus != "Paid")
                     {
-                        var productIds = order.OrderItems.Select(i => i.ProductId).ToList();
-                        var products = await _context.Products
-                            .Where(p => productIds.Contains(p.Id))
-                            .ToListAsync();
+                        bool allDecremented = true;
 
-                        bool enoughStock = order.OrderItems.All(i =>
-                            products.FirstOrDefault(p => p.Id == i.ProductId)?.Stock >= i.Quantity);
-
-                        if (enoughStock)
+                        foreach (var item in order.OrderItems)
                         {
-                            foreach (var item in order.OrderItems)
-                                products.First(p => p.Id == item.ProductId).Stock -= item.Quantity;
+                            int rowsAffected = await _context.Database.ExecuteSqlInterpolatedAsync(
+                                $"UPDATE Products SET Stock = Stock - {item.Quantity} WHERE Id = {item.ProductId} AND Stock >= {item.Quantity}");
 
-                            order.OrderStatus = "Paid";
-                        }
-                        else
-                        {
-                            // Clientul a plătit, dar stocul s-a epuizat între timp: marcăm pentru refund manual
-                            order.OrderStatus = "StockIssue";
+                            if (rowsAffected == 0)
+                            {
+                                allDecremented = false;
+                                break;
+                            }
                         }
 
+                        if (!allDecremented)
+                        {
+                            await transaction.RollbackAsync();
+
+                            // Clientul a plătit, dar ultima bucată a fost cumpărată între timp: marcăm pentru refund
+                            var freshOrder = await _context.Orders.FirstAsync(o => o.Id == orderId);
+                            freshOrder.PaymentStatus = "Paid";
+                            freshOrder.OrderStatus = "StockIssue";
+                            await _context.SaveChangesAsync();
+                            return Ok();
+                        }
+
+                        order.OrderStatus = "Paid";
                         order.PaymentStatus = "Paid";
 
                         // Golim coșul clientului acum că plata a reușit
@@ -87,7 +93,7 @@ namespace Power7.Controllers
                         await _context.SaveChangesAsync();
                         await transaction.CommitAsync();
 
-                        // Trimitem emailul de confirmare prin Mailtrap
+                        // Trimitem emailul de confirmare prin Mailtrap (B6)
                         if (order.User != null)
                         {
                             await _emailService.SendOrderConfirmationAsync(order.User.Email, order.Id, order.TotalPrice);

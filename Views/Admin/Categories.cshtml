@@ -10,10 +10,15 @@
 {
     <div class="alert alert-success">@TempData["Success"]</div>
 }
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger">@TempData["Error"]</div>
+}
 
 <h4 class="mb-3">Categories</h4>
 
 <form asp-action="CreateCategory" method="post" class="d-flex gap-2 mb-4" style="max-width:480px">
+    @Html.AntiForgeryToken()
     <input type="text" name="name" class="form-control" placeholder="New category name" required maxlength="100" />
     <button type="submit" class="btn btn-warning fw-semibold text-nowrap">+ Add</button>
 </form>
@@ -27,19 +32,20 @@
         </tr>
     </thead>
     <tbody>
-    @foreach (var c in Model)
-    {
-        <tr>
-            <td>@c.Id</td>
-            <td>@c.Name</td>
-            <td class="text-end">
-                <form asp-action="DeleteCategory" method="post" class="d-inline"
-                      onsubmit="return confirm('Delete category @c.Name?');">
-                    <input type="hidden" name="id" value="@c.Id" />
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                </form>
-            </td>
-        </tr>
-    }
+        @foreach (var c in Model)
+        {
+            <tr>
+                <td>@c.Id</td>
+                <td>@c.Name</td>
+                <td class="text-end">
+                    <form asp-action="DeleteCategory" method="post" class="d-inline"
+                          onsubmit="return confirm('Delete category @c.Name?');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@c.Id" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        }
     </tbody>
 </table>

@@ -46,14 +46,7 @@
                                 Catalogue
                             </a>
                         </li>
-
-                        <!-- 3. Privacy -->
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-controller="Home" asp-action="Privacy">
-                                Privacy
-                            </a>
-                        </li>
-
+                        
                         <!-- 4. Butonul Account lângă Privacy -->
                         <li class="nav-item dropdown ms-sm-2">
                             @if (User.Identity?.IsAuthenticated == true)
@@ -117,7 +110,7 @@
 
     <footer class="border-top footer text-muted bg-white py-3 mt-auto">
         <div class="container text-center small">
-            &copy; 2026 - Power7 Store - <a asp-controller="Home" asp-action="Privacy">Privacy</a>
+            &copy; 2026 - Power7 Store
         </div>
     </footer>
 
