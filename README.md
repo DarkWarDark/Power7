@@ -8,6 +8,8 @@ Power7 is an online store specializing in premium energy-boosting products: ener
 
 **Oprea Iulian Marian** - Purchase Flow, Payment & Administration (A3, A5, A6, A7, A9, A10)
 
+**Bonuses** - B1 (Filtered Search) + B6 (Transactional Email)
+
 
 **🛠️ Technology Stack**
 
@@ -17,15 +19,18 @@ Power7 is an online store specializing in premium energy-boosting products: ener
 **Payments**: Stripe (Test Mode)
 **Environment & Tests**: Docker Compose, xUnit
 
-To run this app you need Docker installed
+1. Copy `.env.example` to `.env` (or configure `appsettings.Development.json`) with your Stripe test keys and Mailtrap credentials
 
-1. Start the application - the store will be available at http://localhost:8080
-
+2. Start the application - the store will be available at http://localhost:8080
+    dotnet run --project Power7 
+    or
     docker compose up -d --build 
 
 2. Running tests 
-
     docker compose exec app dotnet test
+
+3. Stripe webhooks locally
+stripe listen --events checkout.session.completed,checkout.session.expired --forward-to https://localhost:7159/api/webhook/stripe --skip-verify
 
 **AI TOOLS USAGE DECLARATION** - 
     Claude/Gemini - used to help at the presentations (correct spelling and some ideas), sometimes used in coding (giving ideas, debugging) 
