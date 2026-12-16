@@ -38,6 +38,7 @@ namespace Power7.Controllers
 
                 var session = stripeEvent.Data.Object as Session;
                 if (session == null ||
+                    session.Metadata == null ||
                     !session.Metadata.TryGetValue("orderId", out var orderIdStr) ||
                     !int.TryParse(orderIdStr, out int orderId))
                 {
